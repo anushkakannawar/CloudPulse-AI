@@ -1,0 +1,87 @@
+# ===========================
+# CloudPulse AI - .gitignore
+# ===========================
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+.eggs/
+venv/
+.venv/
+env/
+.env
+*.env.local
+
+# ---------- Node.js ----------
+node_modules/
+.next/
+out/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnp/
+.pnp.js
+
+# ---------- ML Artifacts ----------
+ml/artifacts/*.pkl
+ml/artifacts/*.pt
+ml/artifacts/*.pth
+ml/artifacts/*.h5
+ml/artifacts/*.joblib
+ml/artifacts/*.onnx
+*.model
+*.weights
+
+# ---------- Data ----------
+*.csv
+*.parquet
+!simulator/data/*.csv
+*.sqlite
+*.db
+
+# ---------- IDE ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Docker ----------
+docker-compose.override.yml
+
+# ---------- Logs ----------
+logs/
+*.log
+
+# ---------- OS ----------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+
+# ---------- Testing ----------
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+coverage.xml
+*.cover
+
+# ---------- Secrets ----------
+.env
+.env.local
+.env.production
+*.pem
+*.key

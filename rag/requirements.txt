@@ -1,0 +1,8 @@
+# RAG Dependencies
+chromadb==0.5.0
+sentence-transformers==3.1.0
+rank-bm25==0.2.2
+langchain==0.3.0
+langchain-openai==0.2.0
+tiktoken==0.7.0
+unstructured==0.15.0
