@@ -1,70 +1,130 @@
 # CloudPulse AI
 
-CloudPulse helps an infrastructure engineer answer three questions during an incident. Which resource is under pressure? What evidence supports changing it? Did the measurements improve after rollout?
+**CloudPulse AI** is an AI-powered cloud monitoring, overload forecasting, explainable alerting, and autonomous remediation platform. It helps engineers and business owners answer three questions during an incident: **Which service is under pressure? What evidence explains it? Did the fix actually restore healthy metrics after rollout?**
 
-The local stack streams simulated telemetry into TimescaleDB, forecasts CPU, memory and request rate, explains alerts, and prepares infrastructure changes for review. The same dashboard exposes estimated billing waste and answers runbook questions with source excerpts. All seven implementation phases have a local demonstration. [Implementation plan](IMPLEMENTATION_PLAN.md) · [Recorded walkthrough](docs/demo.webm)
+[Complete Team Guide](docs/COMPLETE_PROJECT_GUIDE.md) · [Implementation Plan](IMPLEMENTATION_PLAN.md) · [Architecture](docs/architecture.md) · [API Reference](docs/api-reference.md) · [Recorded Demo](docs/demo.webm)
 
-## Getting started
+---
 
-Use Docker with Compose v2.17 or later and Linux containers. The first build downloads CPU PyTorch and two pinned retrieval models, trains the forecast model and builds the dashboard. It needs network access and several GB of disk space. Python 3.11 is needed for the host replay commands.
+## Core Capabilities
 
-```sh
-cp .env.example .env
+- **Live Health Dashboard (`http://localhost:3010`)**: Streams real-time server metrics (CPU, RAM, traffic, network, latency, error rate, disk IOPS, connections, and restarts) over WebSockets with instant **Scan Now** health checks and a `90%` alert threshold indicator.
+- **60-Minute Predictive ML (`ml-service :8001`)**: Forecasts CPU, memory, and request rate **+15, +30, and +60 minutes ahead** using **Prophet** during warm-up (10–59 consecutive minutes) and a trained **PyTorch LSTM** (`60+` minutes), alongside **Isolation Forest + Z-score + IQR** anomaly detection.
+- **Explainable AI (`Alerts`)**: Explains every forecast alert with **exact grouped Shapley values (SHAP)**, **local LIME weights**, and plain-English takeaways so operators see *why* load is projected to spike before approving changes.
+- **Autonomous Remediation & GitHub Draft PRs (`Auto-Fixes`)**: A **LangGraph** workflow drafts **Kubernetes YAML** (`hpa.yaml`, `resources.patch.yaml`, `restart.patch.yaml`) and **Terraform HCL** (`scaling.tf`, `instance_override.tf`) fixes, optionally opens **GitHub draft PRs** with full SHAP/LIME evidence, and verifies post-rollout recovery (`Before → After`).
+- **Cloud Spend & Waste Finder (`Costs`)**: Analyzes compute, storage, and transfer spend over 30 days, flags `3×` outbound transfer spikes, and identifies idle servers, oversized instances, and unused storage volumes.
+- **Hybrid RAG Incident Assistant (`Assistant`)**: Combines **ChromaDB** (`all-MiniLM-L6-v2`) semantic search, **BM25** keyword search, **Reciprocal Rank Fusion**, and **TinyBERT** reranking with live alert/SHAP context and local **Ollama (`qwen2.5:0.5b`)** (or optional OpenAI) to answer incident questions with cited sources.
+- **Live Storefront Crash & Recovery Demo (`http://localhost:3011/`)**: Runs **CloudCart Store** with a real checkout worker process (`HTTP 200` ↔ `HTTP 503`) and SQLite order ledger; approving the restart fix in CloudPulse (`:3010/runs`) recovers the crashed storefront automatically.
+- **Real AWS Collector (`collector/aws_collector.py`)**: Optional `boto3` service that discovers running EC2, ECS, ALB, and RDS resources, ingests CloudWatch metrics, probes live HTTP URLs, and syncs real daily AWS Cost Explorer spend.
+
+---
+
+## Tech Stack
+
+- **Frontend**: Next.js 16, React 19, TypeScript, Recharts
+- **Backend & Workers**: Python 3.11, FastAPI, Uvicorn, Pydantic, `asyncpg`, `httpx`, WebSockets
+- **Database & Queue**: TimescaleDB (PostgreSQL 16 hypertables + `1m`/`5m`/`1h` continuous aggregates), Redis 7 (Streams + Pub/Sub + cache)
+- **ML & XAI**: PyTorch (2-layer LSTM), Prophet, scikit-learn (Isolation Forest), LIME, exact Shapley (SHAP)
+- **Agents & RAG**: LangGraph, Jinja2, PyYAML, PyGithub, ChromaDB, `sentence-transformers` (`all-MiniLM-L6-v2` + `TinyBERT`), `rank-bm25`, Ollama (`qwen2.5:0.5b`)
+- **Cloud & Containers**: Docker, Docker Compose, GitHub Actions, `boto3`
+
+---
+
+## Getting Started
+
+Use Docker with Compose v2.17+ and Linux containers. The first build downloads CPU PyTorch and pinned retrieval weights, trains the demo forecast models, and builds the dashboard. Python 3.11 is needed if running host replay scripts.
+
+```powershell
+Copy-Item .env.example .env
 docker compose up --build -d --wait
 ```
 
-In PowerShell use `Copy-Item .env.example .env` on a fresh checkout. Open the [dashboard](http://localhost:3000) and [interactive API](http://localhost:8000/docs). To use port 3010, set both `FRONTEND_PORT=3010` and `CORS_ORIGINS=http://localhost:3010` in `.env`. When changing the API port, also change the public HTTP and WebSocket URLs and rebuild the frontend. Compose binds the public ports to loopback. This demo has no user accounts or access controls.
+*(In bash/macOS/Linux, use `cp .env.example .env`.)*
 
-The first metric batch appears within a sampling interval. Billing seeds 30 days of example charges. A new source needs 10 consecutive complete minutes for Prophet and 60 for the LSTM. Run a traffic replay to supply a full history immediately.
+If you enable local Ollama (`COMPOSE_PROFILES=language,review` in `.env.example`), pull the model once after starting:
 
-```sh
-python -m simulator.demo --scenario traffic_spike --recover
+```powershell
+docker compose exec ollama ollama pull qwen2.5:0.5b
 ```
 
-Open **Alerts** to inspect the CPU alert and **Reviews** to see the proposed Kubernetes change. The replay records a simulated rollout, supplies new normal readings in real time and verifies the result. Each invocation uses a fresh service name unless you pass `--service`. Stop the stack with `docker compose down`. Named volumes retain the database, queued samples and knowledge index.
+### Live URLs
+- **CloudPulse Dashboard**: [http://localhost:3010](http://localhost:3010)
+- **CloudCart Storefront & Crash Demo**: [http://localhost:3011/](http://localhost:3011/) and [http://localhost:3011/review](http://localhost:3011/review)
+- **Backend & ML OpenAPI Docs**: [http://localhost:8000/docs](http://localhost:8000/docs) and [http://localhost:8001/docs](http://localhost:8001/docs)
 
-If the Docker build cannot download retrieval weights, prefetch them on the host and retry. The image build checks the pinned weight digests before using the cache.
+---
+
+## Running Demonstrations
+
+### 1. Traffic Spike → Terraform Autoscaling → Verification
+```powershell
+python -m simulator.demo --scenario traffic_spike --target terraform --recover
+```
+1. Open **Live Health** (`http://localhost:3010`) to watch metrics and the 60-minute overload forecast.
+2. Open **Alerts** and click **Explain Why** to inspect SHAP and LIME contributions.
+3. Open **Auto-Fixes** to inspect the generated Terraform `scaling.tf`, GitHub draft PR (if configured), and verified **Before → After** recovery.
+4. Open **Assistant** and ask `"What caused the spike?"` for a cited explanation.
+
+### 2. Live Storefront Crash & Recovery (`:3011` ↔ `:3010`)
+1. Open `http://localhost:3011/` (**CloudCart Store**) and place a test `$10.00` order (`HTTP 200`).
+2. Open `http://localhost:3011/review` and click **Start crash demo** (`HTTP 503` outage).
+3. Approve the restart fix in CloudPulse **Auto-Fixes** (`http://localhost:3010/runs`) or on `:3011/review` and watch `http://localhost:3011/` recover to `HTTP 200`.
+
+### 3. Cost Anomaly Replay
+```powershell
+python -m simulator.demo --scenario cost_anomaly
+```
+
+---
+
+## Optional Integrations (`.env`)
+
+- **GitHub Draft PRs**: Set `GITHUB_TOKEN` (Fine-grained PAT with **Contents** and **Pull requests** write access), `GITHUB_REPO_OWNER`, `GITHUB_REPO_NAME`, and `GITHUB_AUTO_DRAFT=true`, then run `docker compose up -d backend worker monitor`.
+- **Hosted LLM (OpenAI)**: Set `OPENAI_API_KEY` and `OPENAI_MODEL` (otherwise uses local Ollama if `OLLAMA_BASE_URL` is set, or deterministic plain-English templates).
+- **Real AWS Data**: Set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION`, then stop the synthetic simulators with `docker compose stop simulator billing`.
+
+If Docker cannot download retrieval weights during build, prefetch them on the host first:
 
 ```sh
 python rag/fetch_models.py --output rag/model-cache
 docker compose up --build -d --wait
 ```
 
-## What runs locally
+---
 
-- **Metrics** shows live samples, historical charts and 15-, 30- and 60-minute forecasts with LSTM, Prophet and persistence comparisons.
-- **Costs** shows spend by day and category, transfer spikes and ranked idle, right-sizing and unused-volume reviews. The default 30-day ledger totals $380.88 and yields three recommendations worth an estimated $290.10 per month at illustrative rates.
-- **Alerts** retains the triggering observations. Forecast alerts show grouped SHAP contributions, local LIME weights and a plain-language explanation. Repeated pod restarts show the observed counter change.
-- **Reviews** displays LangGraph proposals, generated HCL or Kubernetes YAML, rollback instructions, publication status and measurements before and after rollout.
-- **Assistant** retrieves runbook, incident and cloud-document excerpts with hybrid search and reranking. Conversations, source excerpts, service context and answer feedback are available from the dashboard.
+## Testing
 
-## Optional integrations
+```powershell
+# Full backend, TimescaleDB, Redis, RAG, and E2E operations loop tests
+docker compose run --rm stack-tests
 
-For a classroom demonstration, add the review profile to start a separate local storefront. Its review page shows the HTTP outage, CloudPulse's restart proposal and the receipt for a retried test order. [Run the live crash demo](docs/user-guide.md#show-a-website-going-offline-and-recovering)
+# ML features, Prophet/LSTM, SHAP/LIME, and anomaly unit tests
+docker run --rm -v "${PWD}/ml/tests:/workspace/ml/tests:ro" cloudpulse-ml:dev python -m unittest discover -s ml/tests -v
 
-The default configuration uses evidence templates for prose. To run the supported local language model, set `COMPOSE_PROFILES=language`, `OLLAMA_BASE_URL=http://ollama:11434` and `OLLAMA_MODEL=qwen2.5:0.5b` in `.env`, then run:
+# Real AWS collector unit tests
+docker compose run --rm --no-deps -v "${PWD}/tests:/app/tests:ro" aws-collector sh -c "pip install -q pytest && python -m pytest -q tests/unit/test_aws_collector.py"
 
-```sh
-docker compose up -d ollama
-docker compose exec ollama ollama pull qwen2.5:0.5b
-docker compose up -d backend worker monitor
+# Frontend ESLint
+npm --prefix frontend run lint
 ```
 
-Alternatively, setting `OPENAI_API_KEY` selects the hosted provider and sends the relevant evidence there. `OPENAI_MODEL` selects the model. Answers fall back to cited extracts if generation fails or produces missing or out-of-range citation numbers.
+---
 
-To publish a draft PR from **Reviews**, configure `GITHUB_TOKEN`, `GITHUB_REPO_OWNER` and `GITHUB_REPO_NAME` for the destination repository. The token needs contents and pull-request write access. `GITHUB_AUTO_DRAFT=true` enables automatic draft publication for active high-severity proposals. Recreate the backend and monitor after changing these settings. A human merges, deploys and records the rollout. A published run checks the GitHub merge before accepting the deployment record. Local reviews support an explicitly labelled simulated rollout.
+## Evaluation & Scope
 
-## Evaluation and scope
+Training uses nine days of seeded simulator output. On 12 forecast origins from the following day, persistence had the lowest mean absolute error for eight of nine metric/horizon combinations, while Prophet led for 60-minute memory. The assistant ships with representative runbooks and attaches live alert snapshots. By default, telemetry, billing, and local recovery drills are simulated at zero cloud cost unless external AWS/GitHub credentials are configured. [Model evaluation](ml/artifacts/evaluation.json)
 
-Training uses nine days of seeded simulator output. On 12 forecast origins from the following day, persistence had the lowest mean absolute error for eight of nine metric/horizon combinations. Prophet led for 60-minute memory. The assistant ships with representative documents. Its retrieval score ranks evidence and has no calibration as an answer-correctness probability. Cloud billing, infrastructure and recovery in the walkthrough are simulated. [Model evaluation](ml/artifacts/evaluation.json)
+---
 
-## Project structure
+## Project Structure
 
-- `backend/app/` contains the FastAPI routes, ingestion worker, monitor and database migrations.
-- `simulator/` contains the telemetry generator, hourly ledger and reproducible incident replays.
-- `ml/` contains feature engineering, model training, evaluation, inference and explanations.
-- `agents/` contains the LangGraph workflow, service inventory, IaC templates and GitHub adapter.
-- `rag/` contains the starter corpus, indexer, retrieval service and model downloader.
-- `frontend/` contains the Next.js dashboard. `tests/` contains the backend, integration and operations-loop suites.
+- `frontend/` — Next.js 16 dashboard (`Live Health`, `Alerts`, `Auto-Fixes`, `Costs`, `Assistant`)
+- `backend/app/` — FastAPI routes, Redis Stream worker, 30s monitor, alert prose, LLM adapter, and SQL migrations
+- `ml/` — Feature engineering, Prophet + PyTorch LSTM training/inference, Isolation Forest anomaly detection, and SHAP/LIME explainers
+- `agents/` — LangGraph workflow, service target inventory, Kubernetes/Terraform Jinja2 templates, and GitHub draft PR adapter
+- `rag/` — Runbook corpus (`rag/data/`), Chroma + BM25 + TinyBERT retrieval service, and model downloader
+- `collector/` — Real AWS CloudWatch & Cost Explorer collector (`boto3`)
+- `simulator/` — Continuous telemetry generator, 30-day billing simulator, CLI incident replays, and `CloudCart` crash storefront
+- `tests/` — Unit, integration, and end-to-end test suites
 
-[Architecture](docs/architecture.md) · [API reference](docs/api-reference.md) · [User guide and test commands](docs/user-guide.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Complete Team Guide](docs/COMPLETE_PROJECT_GUIDE.md) · [Architecture](docs/architecture.md) · [API Reference](docs/api-reference.md) · [User Guide](docs/user-guide.md) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
