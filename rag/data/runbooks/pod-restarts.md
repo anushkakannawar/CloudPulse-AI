@@ -1,0 +1,2 @@
+# Kubernetes pod crash loop
+A pod in CrashLoopBackOff is repeatedly failing to start or stay running. Inspect the previous container logs, termination reason, exit code, probe failures, and recent deployment changes. An OOMKilled termination indicates that memory exceeded the container limit. Check observed memory and limits before proposing a change. A restart count alone does not establish the cause.

@@ -1,0 +1,68 @@
+{
+  "dataset": "seeded CloudPulse simulator, 10-second samples averaged per minute",
+  "seed": 41,
+  "training_minutes": 12960,
+  "holdout_minutes": 1440,
+  "forecast_origins": 12,
+  "first_test_origin": "2026-01-10T00:01:00+00:00",
+  "last_test_origin": "2026-01-10T22:01:00+00:00",
+  "horizons_minutes": [
+    15,
+    30,
+    60
+  ],
+  "mean_absolute_error": {
+    "lstm": {
+      "cpu_utilization": {
+        "15": 7.1866,
+        "30": 12.7628,
+        "60": 22.8197
+      },
+      "memory_usage": {
+        "15": 4.2987,
+        "30": 6.8076,
+        "60": 6.8556
+      },
+      "request_rate": {
+        "15": 44.3,
+        "30": 71.1373,
+        "60": 131.697
+      }
+    },
+    "prophet": {
+      "cpu_utilization": {
+        "15": 11.9921,
+        "30": 14.6209,
+        "60": 23.6998
+      },
+      "memory_usage": {
+        "15": 6.0376,
+        "30": 5.7189,
+        "60": 5.9008
+      },
+      "request_rate": {
+        "15": 70.4003,
+        "30": 83.2671,
+        "60": 137.1602
+      }
+    },
+    "persistence": {
+      "cpu_utilization": {
+        "15": 4.4318,
+        "30": 7.3791,
+        "60": 15.2124
+      },
+      "memory_usage": {
+        "15": 1.816,
+        "30": 5.522,
+        "60": 7.3035
+      },
+      "request_rate": {
+        "15": 29.6014,
+        "30": 42.7513,
+        "60": 89.8744
+      }
+    }
+  },
+  "model_version": "sim-v1-11b4fcc46212"
+}

@@ -1,0 +1,16 @@
+variable "{{ variable }}" {
+  type        = string
+  description = "Existing auto scaling group for {{ name }}"
+}
+
+resource "aws_autoscaling_policy" "{{ variable }}" {
+  name                   = "{{ name }}-cpu-target"
+  autoscaling_group_name = var.{{ variable }}
+  policy_type            = "TargetTrackingScaling"
+  target_tracking_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "ASGAverageCPUUtilization"
+    }
+    target_value = {{ utilization }}
+  }
+}

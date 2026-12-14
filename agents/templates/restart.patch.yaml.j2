@@ -1,0 +1,9 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ name | tojson }}
+spec:
+  template:
+    metadata:
+      annotations:
+        cloudpulse.ai/restart-review: {{ alert_id | tojson }}

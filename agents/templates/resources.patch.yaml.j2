@@ -1,0 +1,14 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ name | tojson }}
+spec:
+  template:
+    spec:
+      containers:
+        - name: {{ inventory.container | tojson }}
+          resources:
+            requests:
+              memory: "{{ inventory.memory_request_mib }}Mi"
+            limits:
+              memory: "{{ inventory.memory_limit_mib }}Mi"

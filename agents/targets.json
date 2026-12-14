@@ -1,0 +1,10 @@
+{
+  "api-gateway": {
+    "container": "api-gateway",
+    "memory_request_mib": 384,
+    "memory_limit_mib": 768,
+    "terraform_module": "infra/api-gateway",
+    "terraform_instance": "gateway",
+    "memory_instance_type": "r5.xlarge"
+  }
+}

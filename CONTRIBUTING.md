@@ -18,7 +18,7 @@ Thank you for considering contributing to CloudPulse AI! This guide will help yo
 
 3. **Start services**
    ```bash
-   docker-compose -f docker-compose.dev.yml up -d
+   docker compose up --build -d --wait
    ```
 
 ## Branch Naming
@@ -45,7 +45,7 @@ test: add unit tests for anomaly detection
 1. Create a feature branch from `main`
 2. Make your changes with clear, focused commits
 3. Write/update tests for your changes
-4. Ensure all tests pass: `pytest tests/`
+4. Run `python -m pytest tests/` from the repository root. The README describes how to enable the Redis and TimescaleDB integration test.
 5. Update documentation if needed
 6. Open a PR with a clear description of what and why
 

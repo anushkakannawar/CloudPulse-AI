@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live incident review · CloudPulse AI</title>
+  <link rel="stylesheet" href="/review/style.css">
+</head>
+<body>
+  <header><span>CloudPulse AI</span><a href="/" target="_blank" rel="noopener">Open storefront ↗</a></header>
+  <main class="review">
+    <h1>Live incident review</h1>
+    <p class="intro">Stop the local checkout worker, inspect CloudPulse’s proposal, then approve its restart.</p>
+    <div class="controls">
+      <button id="start">Start crash demo</button>
+      <button id="approve" hidden>Approve local restart</button>
+      <span id="phase" role="status"></span>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <div class="grid">
+      <section class="preview"><h2>Live storefront</h2><iframe id="store" title="Live test storefront" src="/"></iframe></section>
+      <section><h2>Checkout evidence</h2>
+        <dl>
+          <div><dt>Test order</dt><dd id="order">—</dd></div>
+          <div><dt>Recorded in the ledger</dt><dd id="received">—</dd></div>
+          <div><dt>Unfulfilled test value</dt><dd id="balance">—</dd></div>
+          <div><dt>Outage including approval time</dt><dd id="outage">—</dd></div>
+        </dl>
+        <p class="hint" id="receipt-id" hidden></p>
+        <p class="hint">One test client keeps its order ID and retries after recovery. All amounts are simulated USD.</p>
+      </section>
+      <section><h2>Incident timeline</h2><p id="empty">Start a drill to capture the HTTP responses and recovery checks.</p><ol id="events"></ol></section>
+      <section><h2>Agent proposal</h2><p id="reason">Waiting for a restart alert.</p>
+        <details id="proposal" hidden><summary>Inspect generated Kubernetes patch</summary><pre id="manifest"></pre></details>
+        <p id="verification" hidden></p>
+        <p id="service" class="hint"></p>
+        <p class="hint">During the drill, the local supervisor counts worker restarts and probes the storefront over HTTP. The simulator supplies the warm-up history, CPU, memory and traffic.</p>
+      </section>
+    </div>
+  </main>
+  <script>
+    const el = id => document.getElementById(id);
+    const money = cents => (cents / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
+    let current = null;
+    let sending = false;
+    let lastSnapshot;
+    function buttons() {
+      const finished = !current || ["Verified", "Interrupted", "Failed"].includes(current.phase);
+      el("start").disabled = sending || !finished;
+      el("approve").hidden = current?.phase !== "Awaiting approval";
+      el("approve").disabled = sending;
+    }
+    function render(review) {
+      if (current?.phase !== review?.phase) el("store").src = "/";
+      current = review;
+      buttons();
+      el("phase").textContent = review?.phase || "Ready";
+      el("empty").hidden = Boolean(review);
+      if (!review) return;
+      const receipt = review.receipt;
+      el("order").textContent = money(review.order_cents) + " · 1 test order";
+      el("received").textContent = receipt ? money(receipt.fulfilled_cents) + " · " + receipt.receipts + " receipt" : "Awaiting receipt";
+      el("balance").textContent = receipt ? money(review.order_cents - receipt.fulfilled_cents) : "Pending";
+      el("receipt-id").hidden = !receipt;
+      el("receipt-id").textContent = receipt ? "Order ID on the receipt · " + receipt.order_id : "";
+      el("outage").textContent = review.outage_seconds == null ? "Awaiting recovery probe" : review.outage_seconds + " s";
+      el("reason").textContent = review.explanation || "Waiting for a restart alert.";
+      el("service").textContent = "Dashboard service · " + review.service;
+      el("proposal").hidden = !review.manifest;
+      el("manifest").textContent = review.manifest || "";
+      const check = review.verification;
+      el("verification").hidden = !check;
+      el("verification").textContent = check ? `Recent restarts fell from ${check.before} to ${check.after}.` : "";
+      el("events").replaceChildren(...review.events.map(event => {
+        const item = document.createElement("li");
+        const time = document.createElement("time");
+        time.dateTime = event.at;
+        time.textContent = new Date(event.at).toLocaleTimeString([], {hour12: false});
+        const description = document.createElement("span");
+        description.textContent = event.message;
+        item.append(time, description);
+        return item;
+      }));
+    }
+    async function refresh() {
+      try {
+        const response = await fetch("/review/state", {cache: "no-store"});
+        if (!response.ok) throw Error("The review service is unavailable.");
+        const {review} = await response.json();
+        const snapshot = JSON.stringify(review);
+        if (snapshot !== lastSnapshot) {
+          lastSnapshot = snapshot;
+          render(review);
+        }
+      } catch (error) {
+        el("phase").textContent = error.message;
+        lastSnapshot = undefined;
+      }
+    }
+    async function act(path) {
+      sending = true;
+      buttons();
+      el("error").hidden = true;
+      try {
+        const response = await fetch(path, {method: "POST"});
+        if (!response.ok) throw Error((await response.json()).detail);
+        await refresh();
+      } catch (error) {
+        el("error").textContent = error.message;
+        el("error").hidden = false;
+      } finally {
+        sending = false;
+        buttons();
+      }
+    }
+    el("start").onclick = () => act("/review/runs");
+    el("approve").onclick = () => act("/review/runs/" + current.id + "/approve");
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+**
+!backend/
+!backend/requirements.txt
+!backend/app/
+!backend/app/**
+!agents/
+!agents/**
+**/__pycache__

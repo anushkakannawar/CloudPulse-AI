@@ -1,0 +1,10 @@
+numpy==1.26.4
+pandas==2.2.3
+scikit-learn==1.5.2
+torch==2.4.0
+prophet==1.1.6
+cmdstanpy==1.2.5
+joblib==1.4.2
+fastapi==0.115.0
+pydantic==2.9.0
+uvicorn==0.30.0

@@ -6,6 +6,8 @@
 
 ## Table of Contents
 
+The seven phases below describe the original design. The working implementation runs all phases locally via Docker Compose—including a live crash-recovery storefront (`CloudCart Store` on `:3011`), local Ollama LLM (`qwen2.5:0.5b`), GitHub draft PR automation, and an optional real AWS CloudWatch & Cost Explorer collector (`collector/aws_collector.py`). [Complete team guide](docs/COMPLETE_PROJECT_GUIDE.md) · [Running architecture](docs/architecture.md) · [API reference](docs/api-reference.md) · [Operator guide](docs/user-guide.md)
+
 1. [High-Level Architecture](#1-high-level-architecture)
 2. [Detailed System Architecture](#2-detailed-system-architecture)
 3. [User Flow Diagram](#3-user-flow-diagram)
@@ -259,28 +261,23 @@ flowchart TD
 
 ---
 
-## 4. Technology Stack
+## 4. Technology Stack (Implemented)
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| **Frontend** | Next.js 14, TypeScript, Tailwind CSS, Recharts, shadcn/ui | Dashboard, real-time charts, responsive UI |
-| **Backend API** | FastAPI (Python) | REST + WebSocket API server |
-| **Message Queue** | Redis Streams (dev) / Kafka (prod) | Async event processing |
-| **Time-Series DB** | TimescaleDB (PostgreSQL extension) | Metrics storage & fast range queries |
-| **Relational DB** | PostgreSQL | Users, incidents, alerts, audit logs |
-| **Vector DB** | ChromaDB (dev) / Pinecone (prod) | RAG document embeddings |
-| **Object Storage** | MinIO (dev) / S3 (prod) | Raw logs, model artifacts |
-| **ML Framework** | scikit-learn, Prophet, LSTM (PyTorch) | Prediction & anomaly detection |
-| **Explainable AI** | SHAP, LIME | Model decision explanations |
-| **AI Agents** | LangGraph, LangChain | Multi-step autonomous agents |
-| **LLM** | OpenAI GPT-4 / Ollama (local) | RAG generation, code generation |
-| **Embeddings** | sentence-transformers (`all-MiniLM-L6-v2`) | Document & query embeddings |
-| **IaC Generation** | Jinja2 templates + LLM | Terraform / K8s manifests |
-| **Git Integration** | PyGithub | Automated PR creation |
-| **Monitoring Sim** | Custom Python simulator | Simulates AWS/Azure metrics for demo |
-| **Containerization** | Docker, Docker Compose | Local dev & deployment |
-| **CI/CD** | GitHub Actions | Automated testing & deployment |
-| **Auth** | NextAuth.js + JWT | User authentication |
+| **Frontend** | Next.js `16.4.6`, React `19.3.1`, TypeScript, Recharts `3.7` | Dashboard (`Live Health`, `Alerts`, `Auto-Fixes`, `Costs`, `Assistant`) with live WebSocket charts |
+| **Backend API** | FastAPI `0.115.0` (Python 3.11) | REST + WebSocket API server + database migrations |
+| **Message Queue & Cache** | Redis `7` (Streams + Pub/Sub) | Async metric buffering, live browser broadcasts, 30s forecast cache |
+| **Database** | TimescaleDB `2.17.2` (PostgreSQL 16) | Hypertables, `1m`/`5m`/`1h` continuous aggregates, alerts, agent runs, billing, chat history |
+| **Vector & Sparse Search** | ChromaDB `0.5.23` + `rank-bm25` | Persistent vector store + keyword search inside `rag-service` |
+| **ML & Forecasting** | scikit-learn `1.5.2`, Prophet `1.1.6`, PyTorch `2.4.0` LSTM | 15/30/60-min forecasting & Isolation Forest + Z-score + IQR anomaly detection (artifacts packaged in image) |
+| **Explainable AI** | Exact grouped Shapley (SHAP), LIME `0.2.0.1` | Feature contributions to 30-min forecasts & local anomaly weights |
+| **AI Agents** | LangGraph `0.2.76`, LangChain Core, Jinja2, PyYAML | Autonomous remediation planner/executor/verifier workflow for K8s & Terraform |
+| **LLM** | Ollama (`qwen2.5:0.5b`, local) / OpenAI (`gpt-4o-mini`) / Template fallback | Natural-language alert summaries & RAG answers |
+| **Embeddings & Reranking** | `sentence-transformers` (`all-MiniLM-L6-v2` + `TinyBERT`) | Hybrid semantic embeddings & cross-encoder reranking |
+| **Git Integration** | PyGithub `2.6.1` | Automated branch creation & draft PRs with full SHAP/LIME evidence |
+| **Producers & AWS** | `simulator/` (`generator`, `billing`, `review_site`) + `collector/` (`boto3`) | Synthetic incidents, live `:3011` crash-recovery storefront, and real AWS CloudWatch + Cost Explorer |
+| **Containerization & CI** | Docker, Docker Compose, GitHub Actions | Local multi-service stack & automated unit/integration/e2e test runs |
 
 ---
 
@@ -343,6 +340,16 @@ gantt
 ```
 
 ---
+
+### Local delivery status
+
+1. Monitoring streams 12 simulator metrics through Redis and TimescaleDB to the dashboard.
+2. The CPU prediction service serves LSTM, Prophet and persistence comparisons, Isolation Forest scores and statistical anomaly signals. [Synthetic evaluation](ml/artifacts/evaluation.json)
+3. The hourly billing ledger drives cost trends, transfer anomalies and ranked review requests.
+4. Forecast alerts retain their triggering window, grouped SHAP values, LIME weights and explanation.
+5. LangGraph prepares scaling, memory and restart changes. The GitHub adapter creates reviewable draft PRs. The operator records deployment and the verifier checks subsequent observations. The demo uses a simulated rollout.
+6. The assistant combines a persistent Chroma index, BM25 and cross-encoder reranking with cited chat, history, service context and feedback.
+7. Traffic, billing and pod restart replays exercise the stack. Integration tests cover draft publication through a GitHub test double. [Recorded walkthrough](docs/demo.webm) · [Reproduce the scenarios](docs/user-guide.md)
 
 ### Phase Details
 
@@ -862,66 +869,64 @@ CREATE TABLE users (
 
 ---
 
-## 10. Deployment Architecture
+## 10. Deployment Architecture (Implemented)
 
 ```mermaid
 graph TB
     subgraph Docker["🐳 Docker Compose Stack"]
-        subgraph Services["Application Services"]
-            FE["frontend\n(Next.js :3000)"]
-            API["backend\n(FastAPI :8000)"]
-            WORKER["worker\n(Stream Consumer)"]
-            ML_SVC["ml-service\n(Inference :8001)"]
-            AGENT_SVC["agent-service\n(LangGraph :8002)"]
-            RAG_SVC["rag-service\n(RAG API :8003)"]
-            SIM["simulator\n(Metric Generator)"]
+        subgraph Services["Application & AI Services"]
+            FE["frontend\n(Next.js :3010)"]
+            REV["review-site\n(CloudCart Store :3011)"]
+            API["backend\n(FastAPI + LangGraph :8000)"]
+            WORKER["worker\n(Redis Stream Consumer)"]
+            MON["monitor\n(30s Alert & PR Loop)"]
+            ML_SVC["ml-service\n(PyTorch + Prophet :8001)"]
+            RAG_SVC["rag-service\n(Chroma + BM25 + TinyBERT :8003)"]
+            OLLAMA["ollama\n(qwen2.5:0.5b :11434)"]
+            SIM["simulator & billing"]
+            AWS["aws-collector\n(boto3 CloudWatch + CE)"]
         end
 
         subgraph Data["Data Stores"]
-            TSDB["timescaledb\n(:5432)"]
-            REDIS["redis\n(:6379)"]
-            CHROMA["chromadb\n(:8004)"]
-            MINIO["minio\n(:9000)"]
-        end
-
-        subgraph Infra["Infrastructure"]
-            NGINX["nginx\n(Reverse Proxy :80)"]
+            TSDB["timescaledb\n(PostgreSQL 16 :5432)"]
+            REDIS["redis\n(Streams + Pub/Sub :6379)"]
         end
     end
 
-    NGINX --> FE
-    NGINX --> API
     FE --> API
-    API --> TSDB
-    API --> REDIS
-    API --> ML_SVC
-    API --> AGENT_SVC
-    API --> RAG_SVC
-    WORKER --> REDIS
-    WORKER --> TSDB
-    ML_SVC --> TSDB
-    ML_SVC --> MINIO
-    AGENT_SVC --> API
-    RAG_SVC --> CHROMA
+    REV --> API
     SIM --> API
+    AWS --> API
+    API --> REDIS
+    REDIS --> WORKER
+    WORKER --> TSDB
+    WORKER --> REDIS
+    MON --> TSDB
+    MON --> ML_SVC
+    MON --> API
+    API --> TSDB
+    API --> ML_SVC
+    API --> RAG_SVC
+    API --> OLLAMA
 ```
 
 ### Docker Compose Services Summary
 
-| Service | Image | Port | Purpose |
+| Service | Image / Base | Host Port | Purpose |
 |---|---|---|---|
-| `frontend` | Node 20 | 3000 | Next.js dashboard |
-| `backend` | Python 3.11 | 8000 | FastAPI main API |
-| `worker` | Python 3.11 | — | Redis stream consumer |
-| `ml-service` | Python 3.11 + PyTorch | 8001 | ML inference |
-| `agent-service` | Python 3.11 | 8002 | LangGraph agents |
-| `rag-service` | Python 3.11 | 8003 | RAG pipeline |
-| `simulator` | Python 3.11 | — | Metric generator |
-| `timescaledb` | timescale/timescaledb | 5432 | Time-series + relational |
-| `redis` | redis:7 | 6379 | Message broker + cache |
-| `chromadb` | chromadb/chroma | 8004 | Vector store |
-| `minio` | minio/minio | 9000 | Object storage |
-| `nginx` | nginx | 80 | Reverse proxy |
+| `frontend` | Node 20 (`cloudpulse-ai-frontend`) | `3010` (`FRONTEND_PORT`) | Next.js 16 dashboard |
+| `review-site` | `cloudpulse-backend:dev` (`review` profile) | `3011` (`REVIEW_SITE_PORT`) | Live **CloudCart Store** storefront & crash-recovery drill |
+| `backend` | Python 3.11 (`cloudpulse-backend:dev`) | `8000` (`BACKEND_PORT`) | FastAPI REST API, WebSockets, LangGraph agents, GitHub PR adapter |
+| `worker` | `cloudpulse-backend:dev` | — | Consumes Redis Streams into TimescaleDB & publishes WS updates |
+| `monitor` | `cloudpulse-backend:dev` | — | 30s scan loop: alerts, auto-remediation, auto-PRs, verification |
+| `ml-service` | Python 3.11 + PyTorch (`cloudpulse-ml:dev`) | `8001` (`ML_SERVICE_PORT`) | Prophet, LSTM, Isolation Forest, exact SHAP, and LIME |
+| `rag-service` | Python 3.11 (`cloudpulse-ai-rag-service`) | Internal `8003` | Embedded ChromaDB + BM25 + MiniLM + TinyBERT reranker |
+| `ollama` | `ollama/ollama:0.5.13` (`language` profile) | Internal `11434` | Local `qwen2.5:0.5b` LLM for natural-language Assistant answers |
+| `aws-collector` | Python 3.11 + `boto3` | — | Real AWS CloudWatch (EC2/ECS/ALB/RDS) & Cost Explorer collector |
+| `simulator` | `python:3.11-slim` | — | Synthetic metric generator (`SIMULATOR_SCENARIO`) |
+| `billing` | `python:3.11-slim` | — | Seeds 30 days of illustrative hourly charges |
+| `timescaledb` | `timescale/timescaledb:2.17.2-pg16` | Dev `55432` | Hypertables, rollups, alerts, agent runs, billing, chat turns |
+| `redis` | `redis:7-alpine` | Dev `56379` | Ingestion stream, WebSocket Pub/Sub, 30s forecast cache |
 
 ---
 
@@ -929,12 +934,12 @@ graph TB
 
 | Risk | Impact | Probability | Mitigation |
 |---|---|---|---|
-| ML model produces poor predictions | Core feature unusable | Medium | Use multiple models (Prophet + LSTM), extensive evaluation, fallback to rule-based alerts |
-| LLM API rate limits / costs | Agent & RAG degraded | High | Use Ollama (local) for dev, cache responses, implement retry with backoff |
-| Real AWS integration complexity | Can't demo with real cloud | High | Cloud simulator makes demo self-contained; add real AWS as optional plugin |
-| Docker resource requirements | Can't run full stack locally | Medium | Allow running subsets of services; ml-service and rag-service can be remote |
-| Scope creep | Missed deadlines | High | Strict phase gating — each phase has a demo-able deliverable |
-| Data pipeline bottleneck | Slow dashboard / predictions | Low | TimescaleDB continuous aggregates, Redis caching, WebSocket batching |
+| ML model produces poor predictions | Core feature unusable | Medium | Uses Prophet (10–59m warm-up) + PyTorch LSTM (60m+), plus rule-based & statistical Z-score/IQR alerts |
+| LLM API rate limits / costs | Agent & RAG degraded | High | Local Ollama (`qwen2.5:0.5b`) enabled by default with deterministic plain-English template fallback |
+| Real AWS integration complexity | Can't demo with real cloud | High | Self-contained simulator + live `:3011` crash storefront for demos, plus `collector/aws_collector.py` for real AWS accounts |
+| Docker resource requirements | Can't run full stack locally | Medium | Optional `language` and `review` profiles; CPU-only PyTorch and lightweight 0.5B Ollama model |
+| Scope creep | Missed deadlines | High | Strict phase gating — all 7 phases delivered and covered by automated unit, integration, and e2e tests |
+| Data pipeline bottleneck | Slow dashboard / predictions | Low | Redis Streams decoupling, TimescaleDB continuous aggregates, Redis caching, WebSocket streaming |
 
 ---
 
@@ -942,27 +947,23 @@ graph TB
 
 | Week | Phase | Key Milestone |
 |---|---|---|
-| 1–5 | Foundation & Monitoring | ✅ Live dashboard with simulated metrics streaming in real-time |
-| 6–10 | Predictive ML | ✅ Working prediction API with anomaly detection + model comparison |
-| 11–14 | Cost Optimization | ✅ Cost recommendations with savings estimates + cost dashboard |
-| 15–18 | Explainable AI | ✅ Natural language explanations on dashboard with SHAP/LIME visuals |
-| 19–22 | AI Agents | ✅ Automated GitHub PR from detected anomaly + verification loop |
-| 23–25 | RAG Assistant | ✅ Chat interface answering infra questions with source citations |
-| 26 | Integration & Demo | ✅ Full loop demo: Observe → Predict → Explain → Act → Verify |
+| 1–5 | Foundation & Monitoring | ✅ Live dashboard (`:3010`) with WebSocket streaming & TimescaleDB rollups |
+| 6–10 | Predictive ML | ✅ Prophet + LSTM 15/30/60-min forecasting + Isolation Forest/Z-score/IQR anomalies |
+| 11–14 | Cost Optimization | ✅ Cost analytics with 24h/7d/30d savings rules & 3× transfer spike detection |
+| 15–18 | Explainable AI | ✅ Plain-English summaries + exact SHAP contributions & LIME weights |
+| 19–22 | AI Agents | ✅ LangGraph K8s/Terraform patches, GitHub draft PRs, and rollout verification |
+| 23–25 | RAG Assistant | ✅ Hybrid Chroma + BM25 + TinyBERT search with Ollama `qwen2.5:0.5b` & citations |
+| 26 | Integration & Demo | ✅ Full loop + live `CloudCart Store` crash drill (`:3011` ↔ `:3010`) + real AWS collector |
 
 ---
 
 > [!NOTE]
-> **Demo Script (Final Presentation):**
-> 1. Start the simulator in "traffic spike" mode
-> 2. Dashboard shows metrics climbing in real-time
-> 3. ML engine predicts CPU will hit 95% in 20 minutes
-> 4. Explainable AI shows why (traffic +42%, CPU rate increasing)
-> 5. AI Agent generates Terraform autoscaling change
-> 6. GitHub PR is automatically created with full explanation
-> 7. Engineer approves → changes deploy → metrics stabilize
-> 8. Ask RAG: "What caused the spike?" → contextual answer with sources
-
----
-
-*This plan is designed so that each phase produces a working, demo-able increment. Even if you only complete phases 1–3, you have a functional product. Every additional phase adds a "wow factor."*
+> **Demo Script (Final Presentation — Updated):**
+> 1. **Traffic Spike + Terraform Auto-Fix**: Run `.venv\Scripts\python.exe -m simulator.demo --scenario traffic_spike --target terraform --recover` (or without `--recover` to approve manually).
+> 2. **Live Health (`http://localhost:3010`)**: Show metrics climbing in real time, the red health banner, and the **60-Minute Forecast** predicting CPU reaching `95–100%`.
+> 3. **Explainable AI (`http://localhost:3010/alerts`)**: Click **Explain Why** to show plain-English cause + **SHAP** (CPU & traffic drivers) and **LIME** weights.
+> 4. **AI Agent & GitHub Draft PR (`http://localhost:3010/runs`)**: Inspect the generated Terraform `aws_autoscaling_policy` (`scaling.tf`) and the automatically created **GitHub draft PR** (when `GITHUB_AUTO_DRAFT=true` and `GITHUB_TOKEN` are set in `.env`).
+> 5. **Storefront Crash Demo (`http://localhost:3011/` & `:3011/review`)**: Start the crash drill → show the real **CloudCart Store** crashing (`HTTP 503`) → approve the restart fix in **Auto-Fixes (`:3010/runs`)** → watch the storefront automatically recover to **`HTTP 200`** and `VERIFIED`.
+> 6. **AI Assistant (`http://localhost:3010/assistant`)**: Ask **`What caused the spike?`** or **`Why did it crash?`** → Ollama `qwen2.5:0.5b` returns a plain-English answer grounded in live alerts, SHAP evidence, and cited runbooks (`[1]`, `[2]`).
+>
+> See [COMPLETE_PROJECT_GUIDE.md](docs/COMPLETE_PROJECT_GUIDE.md) for the full teammate handbook and verification commands.

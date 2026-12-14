@@ -1,0 +1,68 @@
+:root {
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #192e27;
+  background: #f5f7f4;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 18px max(5vw, calc((100vw - 1100px) / 2));
+  background: #132e26; color: white;
+}
+header span { font-weight: 650; }
+header a { color: #d5e9c9; }
+a { color: #205b45; text-underline-offset: 3px; }
+.review { width: min(1100px, 90%); margin: 38px auto; }
+h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.3rem); letter-spacing: -.045em; line-height: 1.08; }
+h2 { font-size: 1.22rem; margin: 0 0 18px; }
+p { line-height: 1.5; }
+.intro, .hint { color: #4b6057; }
+#receipt-id { overflow-wrap: anywhere; }
+.controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 22px 0; }
+button { font: inherit; font-weight: 600; color: white; background: #205b45; border: 0; padding: 10px 18px; border-radius: 6px; cursor: pointer; }
+button:disabled { background: #e0e6df; color: #627168; cursor: default; }
+#error { color: #8a251b; }
+.grid { display: grid; grid-template-columns: 1.12fr 1fr; gap: 16px; }
+section { background: white; padding: 22px; border: 1px solid #d7dfd6; border-radius: 10px; min-width: 0; }
+iframe { width: 100%; height: 340px; border: 1px solid #d7dfd6; border-radius: 6px; background: #f5f7f4; }
+.shop-nav { display: flex; justify-content: space-between; align-items: center; padding: 14px max(5vw, calc((100vw - 1040px) / 2)); background: #132e26; color: #fff; }
+.shop-brand { font-size: 1.15rem; font-weight: 700; letter-spacing: -.02em; }
+.shop-brand span { color: #adcf9c; font-weight: 450; }
+.shop-meta { display: flex; align-items: center; gap: 14px; font-size: 0.88rem; }
+.shop-meta a { color: #d5e9c9; }
+.pill-ok { background: #daf1df; color: #155734; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; }
+.pill-err { background: #fad8d6; color: #8f1d18; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; }
+.shop-main { width: min(1040px, 92%); margin: 28px auto; }
+.shop-hero { background: #fff; border: 1px solid #d7dfd6; border-radius: 12px; padding: 24px; margin-bottom: 18px; }
+.shop-hero h1 { font-size: clamp(1.6rem, 3.5vw, 2.3rem); margin-top: 6px; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.shop-card { background: #fff; border: 1px solid #d7dfd6; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; }
+.shop-card h3 { margin: 8px 0 6px; font-size: 1.05rem; }
+.shop-card p { margin: 0 0 14px; color: #4b6057; font-size: 0.9rem; }
+.tag { display: inline-block; width: fit-content; font-size: 0.74rem; font-weight: 600; background: #eef5ef; color: #205b45; padding: 3px 8px; border-radius: 999px; }
+.shop-buy { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.shop-buy strong { font-size: 1.1rem; }
+.shop-receipt { margin-top: 14px; padding: 12px 14px; border-radius: 8px; font-weight: 500; }
+.shop-receipt.ok { background: #daf1df; color: #155734; }
+.shop-receipt.err { background: #fad8d6; color: #8f1d18; }
+.shop-outage { background: #fff; border: 2px solid #eab3b0; border-radius: 12px; padding: 28px; max-width: 680px; margin: 24px auto; }
+.btn-outline { display: inline-block; padding: 9px 15px; border: 1px solid #205b45; border-radius: 6px; text-decoration: none; font-weight: 600; }
+.store { max-width: 620px; padding: clamp(16px, 4vw, 32px); }
+.store h1 { font-size: clamp(1.9rem, 4vw, 3rem); }
+.store p { margin: 0 0 10px; }
+.store h1 + p { margin-top: 8px; }
+.eyebrow, time, dt, .hint { font-size: .87rem; }
+.status { font-family: "IBM Plex Mono", Consolas, monospace; font-weight: 700; }
+.s200 { color: #216247; }
+.s503 { color: #a02d22; }
+body:has(.s503) { background: #fff0ea; }
+dl { margin: 0; }
+dl div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e4e8e2; padding: 8px 0; }
+dd { text-align: right; font-weight: 600; margin: 0; }
+ol { padding: 0; margin: 0; list-style: none; }
+li { display: grid; grid-template-columns: 5.2em 1fr; gap: 6px; margin: 10px 0; line-height: 1.4; }
+time { font-variant-numeric: tabular-nums; color: #4b6057; }
+pre { padding: 12px; overflow: auto; background: #f1f5ef; }
+summary { cursor: pointer; color: #205b45; }
+@media (max-width: 720px) { .grid { grid-template-columns: 1fr; } .review { margin: 24px auto; } }

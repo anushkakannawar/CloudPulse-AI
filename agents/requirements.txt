@@ -1,7 +1,6 @@
 # Agent Dependencies
-langgraph==0.2.0
-langchain==0.3.0
-langchain-openai==0.2.0
-langchain-community==0.3.0
-PyGithub==2.4.0
-jinja2==3.1.4
+langgraph==0.2.76
+langchain-core==0.3.39
+PyGithub==2.6.1
+jinja2==3.1.6
+PyYAML==6.0.2

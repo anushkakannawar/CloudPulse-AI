@@ -7,53 +7,35 @@ on:
     branches: [main]
 
 jobs:
-  backend-tests:
+  stack-tests:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: timescale/timescaledb:latest-pg16
-        env:
-          POSTGRES_DB: cloudpulse_test
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-
+    timeout-minutes: 35
+    env:
+      GITHUB_AUTO_DRAFT: "false"
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+      - name: Build and start the demo stack
+        run: docker compose up --build -d --wait --wait-timeout 240
 
-      - name: Install backend dependencies
-        run: |
-          cd backend
-          pip install -r requirements.txt
-          pip install pytest pytest-asyncio httpx
+      - name: Check that the built dashboard serves requests
+        run: curl --fail --silent --show-error --retry 10 --retry-connrefused http://localhost:3000/ --output /dev/null
 
-      - name: Run backend tests
+      - name: Test monitoring, forecasts, billing, remediation, and cited chat
+        run: docker compose run --rm stack-tests
+
+      - name: Test features and packaged models
         run: |
-          cd backend
-          pytest tests/ -v
-        env:
-          POSTGRES_HOST: localhost
-          POSTGRES_PORT: 5432
-          POSTGRES_DB: cloudpulse_test
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-          REDIS_HOST: localhost
-          REDIS_PORT: 6379
+          docker run --rm -v "$GITHUB_WORKSPACE/ml/tests:/workspace/ml/tests:ro" \
+            cloudpulse-ml:dev python -m unittest discover -s ml/tests -v
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 100
+
+      - name: Stop the demo stack
+        if: always()
+        run: docker compose down -v
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -79,24 +61,3 @@ jobs:
         run: |
           cd frontend
           npm run lint
-
-  ml-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install ML dependencies
-        run: |
-          cd ml
-          pip install -r requirements.txt
-          pip install pytest
-
-      - name: Run ML tests
-        run: |
-          cd ml
-          pytest tests/ -v

@@ -1,0 +1,4 @@
+# Merge with the existing resource in this Terraform module.
+resource "aws_instance" "{{ inventory.terraform_instance }}" {
+  instance_type = "{{ inventory.memory_instance_type }}"
+}
