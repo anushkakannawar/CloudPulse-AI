@@ -1,0 +1,9 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "cloudcart-store-1903"
+spec:
+  template:
+    metadata:
+      annotations:
+        cloudpulse.ai/restart-review: "97fb4e40-bc75-424f-b15a-fc99c672cb8c"
